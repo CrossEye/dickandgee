@@ -9,9 +9,10 @@
 //
 // x, y, rx, ry are in the photo's own pixels (its centre and two radii); angle
 // is in degrees. People are listed in caption order; `row` starts a new caption
-// line when it changes. Edit them with `npm run edit`.
+// line when it changes, and the picture's optional `rowLabels: [Back, Front]`
+// prefix those lines. Edit them with `npm run edit`.
 //
-// Hovering (or tapping, or tabbing to) a face or a name washes out the rest of
+// Hovering (or tapping, or tabbing to) a face or a name darkens the rest of
 // the photo and highlights the name. That is all CSS: each person has a hidden
 // "everything but this ellipse" layer, and a pair of :has() rules per person
 // shows it and highlights the name. No script.
@@ -32,8 +33,9 @@ function ellipse(p, attrs = '') {
   return `<ellipse cx="${num(p.x)}" cy="${num(p.y)}" rx="${num(p.rx)}" ry="${num(p.ry)}"${rot}${attrs}/>`;
 }
 
-// the caption: one line per row, each name a target of its own
-export function namesHtml(people) {
+// The caption: one line per row, each name a target of its own.
+// rowLabels (optional) prefix the lines in order: ["Back", "Front"] -> "Back: ...".
+export function namesHtml(people, rowLabels = []) {
   const lines = [];
   let row;
   for (const p of people) {
@@ -41,7 +43,7 @@ export function namesHtml(people) {
     row = p.row;
     lines.at(-1).push(`<span class="who" data-p="${p.id}" tabindex="0">${esc(p.name)}</span>`);
   }
-  return lines.map((l) => l.join(', ')).join('<br>\n');
+  return lines.map((l, i) => (rowLabels[i] ? `${esc(rowLabels[i])}: ` : '') + l.join(', ')).join('<br>\n');
 }
 
 /**
@@ -88,7 +90,7 @@ ${hits}
 </svg>
 <a class="enlarge" href="${esc(pic.full ?? pic.src)}" title="Full-size photo">&#x2922;</a>
 </div>
-<figcaption>${captionHtml ? `${captionHtml}<br>\n` : ''}${namesHtml(people)}</figcaption>
+<figcaption>${captionHtml ? `${captionHtml}<br>\n` : ''}${namesHtml(people, pic.rowLabels)}</figcaption>
 </figure>`;
 
   // A hovered person wins; a focused (tapped or tabbed-to) one shows only when nothing is hovered.

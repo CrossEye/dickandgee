@@ -87,7 +87,7 @@ pictures:                  # the photo column
     caption: Sarah, Benji, Teddy & Shiloh   # markdown; bold unless it has its own **bold**
 extraPictures: [...]       # the right-hand column, for two-column
 picturesHtml: |            # instead of pictures: raw HTML (the older feature photos)
-dim: dark                  # people photos: darken the rest instead of washing it out
+dim: wash                  # people photos: wash out the rest instead of darkening it
 ---
 ```
 

@@ -187,7 +187,7 @@ letters.forEach((letter, i) => {
   if (meta.asideColor === 'green') classes.push('aside-green');
   if (meta.indent === 'none') classes.push('indent-none');
   if (meta.class) classes.push(meta.class);
-  if (meta.dim === 'dark') classes.push('dim-dark');
+  if (meta.dim === 'wash') classes.push('dim-wash');
 
   const html = page({
     title: meta.title ?? `Dick and Gee Sauvageau's ${year} Holiday Greeting`,
