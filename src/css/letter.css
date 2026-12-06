@@ -187,26 +187,34 @@ p.caption.group { text-align: left; }
   .sheet,
   .layout-two-column .sheet {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "pictures" "text" "extra";
+    grid-template-areas: "pictures" "text";
     gap: 1em;
   }
+  /* both photo groups flow into one grid, with the letter below */
+  .layout-two-column .sheet {
+    grid-template-areas: none;
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 40vw), 1fr));
+    gap: .6em;
+  }
+  .layout-two-column #pictures,
+  .layout-two-column #extra-pictures { display: contents !important; }
+  .layout-two-column #text { grid-area: auto; grid-column: 1 / -1; margin-top: .4em; }
 
-  /* photo columns become a strip you can swipe through */
+  /* photo columns become a grid above the letter, two across on a phone */
   .layout-column #pictures,
   .layout-two-column #pictures,
   .layout-two-column #extra-pictures {
-    display: flex;
-    gap: .75em;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    padding-bottom: .5em;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 40vw), 1fr));
+    gap: .6em;
+    align-items: start;
   }
   .layout-column #pictures .clip,
   .layout-two-column .clip {
-    flex: 0 0 min(75vw, var(--photo-width));
-    margin-bottom: 0;
-    scroll-snap-align: start;
+    margin: 0;
+    padding: 4px;
   }
+  .clip .caption { font-size: .85em; line-height: 1.25; }
 
   #letter { padding: .75em; }
   p.plain { text-indent: 1.5em; }
