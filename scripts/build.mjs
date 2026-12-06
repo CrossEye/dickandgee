@@ -17,6 +17,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import * as yaml from 'js-yaml';
 import { createMarkdown } from './markdown.mjs';
+import { peoplePhoto } from './people.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = path.join(ROOT, 'src');
@@ -113,37 +114,67 @@ function firstImage(meta) {
 
 const stripTags = (html) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
-// a photo column: one framed photo per entry, linked to its full-size version
-function pictureColumn(id, pictures) {
-  const clips = pictures.map((p) => {
+// Photos with people marked on them need their pixel size for the overlay.
+for (const { meta } of letters) {
+  for (const p of [...(meta.pictures ?? []), ...(meta.extraPictures ?? [])]) {
+    if (!p.people?.length) continue;
+    const file = path.join(STATIC, decodeURIComponent(p.src));
+    if (!fs.existsSync(file)) {
+      warnings.push(`photo missing: ${p.src}`);
+      delete p.people;
+      continue;
+    }
+    const { width, height } = await sharp(file).metadata();
+    p.size = { width, height };
+  }
+}
+
+// A photo column: one framed photo per entry, linked to its full-size version.
+// In the feature layout, photos are shown large inside one frame instead.
+// Returns { html, css } (css: the hover rules for photos with people).
+function pictureColumn(id, pictures, { feature = false, uid = id } = {}) {
+  const css = [];
+  const items = pictures.map((p, i) => {
     const caption = p.caption ? markdown.inline(p.caption) : '';
+    if (p.people?.length) {
+      const photo = peoplePhoto(p, `${uid}-${i}`, caption);
+      css.push(photo.css);
+      return feature ? photo.html : `<div class="clip">\n${photo.html}\n</div>`;
+    }
     const img = `<img src="${esc(p.src)}" alt="${esc(p.alt ?? stripTags(caption))}">`;
+    if (feature) {
+      return `<figure class="photo"><a href="${esc(p.full ?? p.src)}">${img}</a>${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
+    }
     return `  <div class="clip">
     <a href="${esc(p.full ?? p.src)}">${img}</a>${caption ? `\n    <p class="caption">${caption}</p>` : ''}
   </div>`;
   });
-  return `<div id="${id}">\n${clips.join('\n')}\n</div>`;
+  return { html: `<div id="${id}">\n${items.join('\n')}\n</div>`, css: css.join('\n') };
 }
 
 function letterBody(meta, body) {
   const { verse, html } = markdown.letter(body);
-  const pictures = meta.picturesHtml ?? (meta.pictures ? pictureColumn('pictures', meta.pictures) : '');
-  const extra = meta.extraPictures ? pictureColumn('extra-pictures', meta.extraPictures) : '';
-  return [
-    pictures.trim(),
-    extra,
-    '<div id="text">',
-    verse && `<div id="wrapper">${verse}</div>`,
-    `<div id="letter">\n${html.trim()}\n</div>`,
-    '</div>',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const feature = meta.layout === 'feature';
+  const pics = meta.pictures ? pictureColumn('pictures', meta.pictures, { feature }) : { html: '', css: '' };
+  const extra = meta.extraPictures ? pictureColumn('extra-pictures', meta.extraPictures) : { html: '', css: '' };
+  return {
+    html: [
+      (meta.picturesHtml ?? pics.html).trim(),
+      extra.html,
+      '<div id="text">',
+      verse && `<div id="wrapper">${verse}</div>`,
+      `<div id="letter">\n${html.trim()}\n</div>`,
+      '</div>',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    css: [pics.css, extra.css].filter(Boolean).join('\n'),
+  };
 }
 
 letters.forEach((letter, i) => {
   const { year, meta } = letter;
-  const body = letterBody(meta, letter.body);
+  const { html: body, css: photoCss } = letterBody(meta, letter.body);
   const prev = letters[i - 1];
   const next = letters[i + 1];
   const nav = `<nav class="years" aria-label="Letters">
@@ -156,11 +187,12 @@ letters.forEach((letter, i) => {
   if (meta.asideColor === 'green') classes.push('aside-green');
   if (meta.indent === 'none') classes.push('indent-none');
   if (meta.class) classes.push(meta.class);
+  if (meta.dim === 'dark') classes.push('dim-dark');
 
   const html = page({
     title: meta.title ?? `Dick and Gee Sauvageau's ${year} Holiday Greeting`,
     css: letterCss,
-    extraCss: readIfExists(SRC, 'christmas', `${year}.css`),
+    extraCss: [photoCss, readIfExists(SRC, 'christmas', `${year}.css`)].filter(Boolean).join('\n'),
     bodyClass: classes.join(' '),
     bodyStyle: meta.photoWidth ? `--photo-width: ${meta.photoWidth}px` : '',
     content: `${nav}\n<main class="sheet">\n${body.trim()}\n</main>\n${nav}`,

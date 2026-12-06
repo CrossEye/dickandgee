@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>People editor — dickandgee</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; background: #222; color: #eee; }
+  header { display: flex; gap: .75em; align-items: center; padding: .5em .75em; background: #111; border-bottom: 1px solid #333; flex-wrap: wrap; }
+  header select, header button, header label { font: inherit; }
+  select, input, button { background: #333; color: #eee; border: 1px solid #555; border-radius: 4px; padding: .3em .5em; }
+  button { cursor: pointer; }
+  button.primary { background: #2a6; border-color: #3b7; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { margin-left: auto; color: #aaa; }
+  #status.dirty { color: #fc6; }
+  #status.err { color: #f77; }
+  main { display: flex; height: calc(100% - 48px); }
+  #stage { flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 1em; }
+  #frame { position: relative; display: inline-block; line-height: 0; user-select: none; }
+  #frame img { max-width: 100%; max-height: calc(100vh - 110px); display: block; }
+  #frame svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  aside { width: 320px; border-left: 1px solid #333; padding: .75em; overflow: auto; background: #1a1a1a; }
+  aside h2 { font-size: 1em; margin: .2em 0 .6em; }
+  .person { display: grid; grid-template-columns: 1fr 3.2em auto auto auto; gap: .3em; align-items: center; padding: .25em; border-radius: 4px; margin-bottom: 2px; }
+  .person.sel { background: #2b4a63; }
+  .person input.name { width: 100%; }
+  .person input.row { width: 100%; text-align: center; }
+  .person button { padding: .15em .4em; }
+  .help { color: #999; font-size: .9em; margin-top: 1.2em; }
+  .help kbd { background: #333; border: 1px solid #555; border-radius: 3px; padding: 0 .3em; font: inherit; }
+  #coords { color: #8ab; font-size: .9em; margin: .5em 0; min-height: 1.2em; }
+  .preview-names { margin-top: .5em; line-height: 1.8; }
+  .preview-names span { padding: 0 .15em; border-radius: 3px; }
+  .preview-names span.on { background: #ffe27a; color: #000; }
+</style>
+</head>
+<body>
+<header>
+  <select id="photo"></select>
+  <button id="add">+ Person</button>
+  <label><input type="checkbox" id="preview"> Preview</label>
+  <label>Dim <select id="dimstyle"><option value="wash">wash out</option><option value="dark">darken</option></select></label>
+  <button id="save" class="primary" disabled>Save</button>
+  <span id="status">Loading…</span>
+</header>
+<main>
+  <div id="stage"><div id="frame"><img id="img" alt=""><svg id="svg"></svg></div></div>
+  <aside>
+    <h2>People <span style="color:#888;font-weight:normal">(caption order)</span></h2>
+    <div id="list"></div>
+    <div id="coords"></div>
+    <div class="preview-names" id="names"></div>
+    <div class="help">
+      <b>Mouse:</b> double-click the photo to add someone there; drag an ellipse to move it;
+      drag the <span style="color:#4cf">round</span> handles to resize and the
+      <span style="color:#f90">orange</span> one to rotate (<kbd>Shift</kbd> snaps to 15°).<br><br>
+      <b>Keys</b> (with someone selected): <kbd>←↑→↓</kbd> move (<kbd>Shift</kbd> ×10),
+      <kbd>+</kbd>/<kbd>-</kbd> size, <kbd>[</kbd>/<kbd>]</kbd> rotate,
+      <kbd>Del</kbd> remove, <kbd>Ctrl</kbd>+<kbd>S</kbd> save.<br><br>
+      <b>Row:</b> people with the same row number share a caption line, in list order.
+      Preview shows the hover effect as readers will see it.
+    </div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+let photos = [], cur = null, people = [], sel = -1, dirty = false, W = 0, H = 0, hover = -1;
+
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const setStatus = (msg, cls = '') => { $('status').textContent = msg; $('status').className = cls; };
+const markDirty = () => { dirty = true; $('save').disabled = false; setStatus('Unsaved changes', 'dirty'); };
+const rad = (d) => (d * Math.PI) / 180;
+
+async function load() {
+  photos = await (await fetch('/api/photos')).json();
+  const sel = $('photo');
+  sel.innerHTML = '';
+  photos.forEach((p, i) => {
+    const o = document.createElement('option');
+    o.value = i;
+    o.textContent = `${p.year} — ${p.list === 'extraPictures' ? 'right column ' : ''}#${p.index + 1}${p.people.length ? ` (${p.people.length} people)` : ''} — ${p.caption.replace(/[*_]/g, '').slice(0, 40) || p.src.split('/').pop()}`;
+    sel.appendChild(o);
+  });
+  const want = new URLSearchParams(location.search).get('year');
+  const first = photos.findIndex((p) => (want ? p.year === want : p.people.length));
+  sel.value = String(Math.max(0, first));
+  open(Number(sel.value));
+}
+
+function open(i) {
+  cur = photos[i];
+  people = cur.people.map((p) => ({ ...p }));
+  sel = -1; dirty = false; $('save').disabled = true;
+  history.replaceState(null, '', `?year=${cur.year}`);
+  const img = $('img');
+  img.onload = () => { W = img.naturalWidth; H = img.naturalHeight; $('svg').setAttribute('viewBox', `0 0 ${W} ${H}`); draw(); setStatus(`${cur.year} · ${W}×${H}`); };
+  img.src = cur.src;
+}
+
+function svgPoint(evt) {
+  const svg = $('svg');
+  const pt = svg.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+function draw() {
+  const svg = $('svg');
+  svg.innerHTML = '';
+  const preview = $('preview').checked;
+  const u = W / 300; // a unit that looks the same at any photo size
+  if (preview) {
+    const defs = el('defs', {}, svg);
+    const f = el('filter', { id: 'feather', x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
+    el('feGaussianBlur', { stdDeviation: Math.max(2, Math.round(W * 0.006)) }, f);
+    if (hover >= 0) {
+      const p = people[hover];
+      const m = el('mask', { id: 'm', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H }, defs);
+      el('rect', { width: W, height: H, fill: '#fff' }, m);
+      el('ellipse', { cx: p.x, cy: p.y, rx: p.rx, ry: p.ry, transform: `rotate(${p.angle || 0} ${p.x} ${p.y})`, fill: '#000', filter: 'url(#feather)' }, m);
+      const dark = $('dimstyle').value === 'dark';
+      el('rect', { width: W, height: H, fill: dark ? '#000' : '#fff', 'fill-opacity': dark ? 0.6 : 0.72, mask: 'url(#m)', 'pointer-events': 'none' }, svg);
+    }
+  } else {
+    el('rect', { width: W, height: H, fill: 'transparent', class: 'bg' }, svg);
+  }
+  // biggest first, so smaller ellipses sit on top (as on the site)
+  const order = people.map((p, i) => i).sort((a, b) => people[b].rx * people[b].ry - people[a].rx * people[a].ry);
+  for (const i of order) {
+    const p = people[i];
+    const g = el('g', { transform: `rotate(${p.angle || 0} ${p.x} ${p.y})` }, svg);
+    const e = el('ellipse', {
+      cx: p.x, cy: p.y, rx: p.rx, ry: p.ry, 'data-i': i,
+      fill: preview ? 'rgba(0,0,0,0)' : i === sel ? 'rgba(80,200,255,.18)' : 'rgba(255,230,0,.12)',
+      stroke: preview ? 'none' : i === sel ? '#4cf' : '#fe0', 'stroke-width': i === sel ? 2 : 1.2, 'vector-effect': 'non-scaling-stroke',
+      style: 'cursor:move',
+    }, g);
+    e.addEventListener('pointerdown', (evt) => startDrag(evt, i, 'move'));
+    e.addEventListener('pointerenter', () => { if (preview) { hover = i; draw(); names(); } });
+    e.addEventListener('pointerleave', () => { if (preview && hover === i) { hover = -1; draw(); names(); } });
+    if (!preview) {
+      const t = el('text', { x: p.x, y: p.y - p.ry - u * 1.2, 'text-anchor': 'middle', 'font-size': u * 4, fill: i === sel ? '#4cf' : '#fe0', stroke: '#000', 'stroke-width': u * 0.6, 'paint-order': 'stroke', 'pointer-events': 'none', 'font-family': 'system-ui' }, g);
+      t.textContent = p.name;
+    }
+  }
+  if (!preview && sel >= 0) {
+    const p = people[sel];
+    const a = rad(p.angle || 0), c = Math.cos(a), s = Math.sin(a), r = u * 2.2;
+    const handle = (x, y, mode, color) => {
+      const h = el('circle', { cx: x, cy: y, r, fill: color, stroke: '#000', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke', style: 'cursor:pointer' }, svg);
+      h.addEventListener('pointerdown', (evt) => startDrag(evt, sel, mode));
+    };
+    handle(p.x + p.rx * c, p.y + p.rx * s, 'rx', '#4cf');
+    handle(p.x - p.ry * s, p.y + p.ry * c, 'ry', '#4cf');
+    const off = p.ry + u * 7;
+    el('line', { x1: p.x + p.ry * s, y1: p.y - p.ry * c, x2: p.x + off * s, y2: p.y - off * c, stroke: '#f90', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }, svg);
+    handle(p.x + off * s, p.y - off * c, 'rot', '#f90');
+    $('coords').textContent = `${p.name}: x ${Math.round(p.x)}, y ${Math.round(p.y)}, rx ${Math.round(p.rx)}, ry ${Math.round(p.ry)}, ${Math.round(p.angle || 0)}°`;
+  } else $('coords').textContent = '';
+  list();
+  names();
+}
+
+function list() {
+  const box = $('list');
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+    // don't rebuild under the cursor; just refresh the selection highlight
+    [...box.children].forEach((r, i) => r.classList.toggle('sel', i === sel));
+    return;
+  }
+  box.innerHTML = '';
+  people.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'person' + (i === sel ? ' sel' : '');
+    row.innerHTML = `<input class="name" value=""><input class="row" title="caption row" value=""><button title="up">▲</button><button title="down">▼</button><button title="remove">✕</button>`;
+    const [name, rowIn, up, down, del] = row.children;
+    name.value = p.name; rowIn.value = p.row ?? '';
+    name.addEventListener('focus', () => { sel = i; draw(); });
+    rowIn.addEventListener('focus', () => { sel = i; draw(); });
+    name.addEventListener('input', () => { p.name = name.value; markDirty(); draw(); });
+    rowIn.addEventListener('input', () => { p.row = rowIn.value === '' ? undefined : Number(rowIn.value) || rowIn.value; markDirty(); names(); });
+    up.onclick = () => move(i, -1);
+    down.onclick = () => move(i, 1);
+    del.onclick = () => remove(i);
+    row.addEventListener('pointerdown', (e) => { if (e.target === row) { sel = i; draw(); } });
+    box.appendChild(row);
+  });
+}
+
+function names() {
+  // the caption as the site will show it
+  const box = $('names');
+  box.innerHTML = '';
+  let row, line;
+  people.forEach((p, i) => {
+    if (!line || p.row !== row) { line = document.createElement('div'); box.appendChild(line); }
+    else line.append(', ');
+    row = p.row;
+    const s = document.createElement('span');
+    s.textContent = p.name;
+    if (i === hover || (i === sel && !$('preview').checked)) s.className = 'on';
+    s.addEventListener('pointerenter', () => { hover = i; if ($('preview').checked) draw(); else names(); });
+    s.addEventListener('pointerleave', () => { hover = -1; if ($('preview').checked) draw(); else names(); });
+    line.appendChild(s);
+  });
+}
+
+function move(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= people.length) return;
+  [people[i], people[j]] = [people[j], people[i]];
+  sel = j; markDirty(); $('list').innerHTML = ''; draw();
+}
+function remove(i) {
+  people.splice(i, 1);
+  sel = Math.min(sel, people.length - 1); markDirty(); $('list').innerHTML = ''; draw();
+}
+function add(x, y) {
+  const last = people.at(-1);
+  people.push({ name: 'New person', x: Math.round(x), y: Math.round(y), rx: Math.round(W / 36), ry: Math.round(W / 28), angle: 0, row: last?.row ?? 1 });
+  sel = people.length - 1; markDirty(); $('list').innerHTML = ''; draw();
+  const inputs = $('list').querySelectorAll('input.name');
+  inputs[sel]?.focus(); inputs[sel]?.select();
+}
+
+let drag = null;
+function startDrag(evt, i, mode) {
+  if ($('preview').checked) return;
+  evt.stopPropagation(); evt.preventDefault();
+  if (document.activeElement?.blur) document.activeElement.blur();
+  sel = i;
+  const p = people[i], pt = svgPoint(evt);
+  drag = { mode, i, dx: pt.x - p.x, dy: pt.y - p.y };
+  $('svg').setPointerCapture(evt.pointerId);
+  draw();
+}
+$('svg').addEventListener('pointermove', (evt) => {
+  if (!drag) return;
+  const p = people[drag.i], pt = svgPoint(evt);
+  const vx = pt.x - p.x, vy = pt.y - p.y, a = rad(p.angle || 0), c = Math.cos(a), s = Math.sin(a);
+  if (drag.mode === 'move') { p.x = Math.round(pt.x - drag.dx); p.y = Math.round(pt.y - drag.dy); }
+  else if (drag.mode === 'rx') p.rx = Math.max(3, Math.round(Math.abs(vx * c + vy * s)));
+  else if (drag.mode === 'ry') p.ry = Math.max(3, Math.round(Math.abs(-vx * s + vy * c)));
+  else if (drag.mode === 'rot') {
+    let ang = (Math.atan2(vy, vx) * 180) / Math.PI + 90;
+    if (evt.shiftKey) ang = Math.round(ang / 15) * 15;
+    ang = Math.round(((ang + 540) % 360) - 180);
+    p.angle = ang;
+  }
+  markDirty(); draw();
+});
+$('svg').addEventListener('pointerup', () => { drag = null; });
+$('svg').addEventListener('pointerdown', (evt) => {
+  if (evt.target.classList?.contains('bg')) { sel = -1; draw(); }
+});
+$('svg').addEventListener('dblclick', (evt) => {
+  if ($('preview').checked || !evt.target.classList?.contains('bg')) return;
+  const pt = svgPoint(evt);
+  add(pt.x, pt.y);
+});
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); return; }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || sel < 0) return;
+  const p = people[sel], step = e.shiftKey ? 10 : 1;
+  const k = { ArrowLeft: () => (p.x -= step), ArrowRight: () => (p.x += step), ArrowUp: () => (p.y -= step), ArrowDown: () => (p.y += step),
+    '+': () => { p.rx = Math.round(p.rx * 1.05); p.ry = Math.round(p.ry * 1.05); }, '=': () => { p.rx = Math.round(p.rx * 1.05); p.ry = Math.round(p.ry * 1.05); },
+    '-': () => { p.rx = Math.max(3, Math.round(p.rx / 1.05)); p.ry = Math.max(3, Math.round(p.ry / 1.05)); },
+    '[': () => (p.angle = (p.angle || 0) - (e.shiftKey ? 10 : 2)), ']': () => (p.angle = (p.angle || 0) + (e.shiftKey ? 10 : 2)),
+    Delete: () => remove(sel), Backspace: () => remove(sel), Escape: () => (sel = -1) }[e.key];
+  if (!k) return;
+  e.preventDefault(); k(); if (e.key !== 'Escape') markDirty(); draw();
+});
+
+async function save() {
+  if (!cur || !dirty) return;
+  setStatus('Saving and rebuilding…');
+  $('save').disabled = true;
+  try {
+    const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year: cur.year, list: cur.list, index: cur.index, people }) });
+    const out = await r.json();
+    if (!r.ok || !out.ok) throw new Error(out.error || out.log || 'build failed');
+    cur.people = people.map((p) => ({ ...p }));
+    dirty = false;
+    setStatus(`Saved ${cur.year}. Site rebuilt: see dickandgee.local/${cur.year}/Christmas/`);
+  } catch (err) {
+    $('save').disabled = false;
+    setStatus('Save failed: ' + err.message, 'err');
+  }
+}
+
+$('photo').addEventListener('change', (e) => {
+  if (dirty && !confirm('Discard unsaved changes?')) { e.target.value = String(photos.indexOf(cur)); return; }
+  open(Number(e.target.value));
+});
+$('add').onclick = () => add(W / 2, H / 2);
+$('save').onclick = save;
+$('preview').onchange = () => { hover = -1; draw(); };
+$('dimstyle').onchange = draw;
+addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+load();
+</script>
+</body>
+</html>

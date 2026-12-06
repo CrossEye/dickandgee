@@ -5,7 +5,8 @@
   "description": "dickandgee.com: Dick and Gee Sauvageau's Christmas letters, trips, and stories",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "wrap": "node scripts/wrap.mjs"
+    "wrap": "node scripts/wrap.mjs",
+    "edit": "node scripts/edit.mjs"
   },
   "devDependencies": {
     "node-html-parser": "^9.0.14",

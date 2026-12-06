@@ -4,6 +4,7 @@ Dick and Gee Sauvageau's Christmas letters (2002 on), trips, and stories.
 
 ```
 npm run build             src/ + static/  ->  dist/
+npm run edit              mark people on photos: http://localhost:8290/ (saves + rebuilds)
 npm run wrap              hard-wrap letter paragraphs at 80 columns (npm run wrap -- 2027)
 git push                  GitHub Actions builds and publishes to GitHub Pages
 ```
@@ -86,8 +87,26 @@ pictures:                  # the photo column
     caption: Sarah, Benji, Teddy & Shiloh   # markdown; bold unless it has its own **bold**
 extraPictures: [...]       # the right-hand column, for two-column
 picturesHtml: |            # instead of pictures: raw HTML (the older feature photos)
+dim: dark                  # people photos: darken the rest instead of washing it out
 ---
 ```
+
+## People on photos
+
+A picture can list the people in it, in caption order:
+
+```yaml
+pictures:
+  - src: /images/2025_FamilyAtSebago.jpg
+    people:
+      - {name: Amy, x: 140, y: 345, rx: 40, ry: 52, angle: 0, row: 1}
+```
+
+x, y, rx, ry are the ellipse in the photo's own pixels; `row` groups names onto
+caption lines. The build draws the overlay and writes the caption. Hovering,
+tapping, or tabbing to a face or a name washes out the rest of the photo and
+highlights the name, all in CSS (`scripts/people.mjs`). Place the ellipses with
+`npm run edit` rather than by hand.
 
 ## Adding a year
 

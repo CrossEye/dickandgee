@@ -166,6 +166,36 @@ p.caption.group { text-align: left; }
 }
 .caption a:hover { text-decoration: underline; }
 
+/* ---- photos with people marked (scripts/people.mjs) ------------- */
+
+body { --who-highlight: #ffe27a; --dim-fill: #fff; --dim-opacity: .72; }
+.dim-dark { --dim-fill: #000; --dim-opacity: .6; }
+
+figure.photo, figure.people-photo { margin: 0; }
+figure.photo figcaption, figure.people-photo figcaption { text-align: center; margin-top: .4em; line-height: 1.6; }
+.people-photo .frame { position: relative; line-height: 0; }
+.people-photo .frame img { display: block; width: 100%; height: auto; }
+.people-photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.people-photo .dim {
+  fill: var(--dim-fill);
+  fill-opacity: var(--dim-opacity);
+  opacity: 0;
+  transition: opacity .15s;
+  pointer-events: none;
+}
+.people-photo .hit { fill: #000; fill-opacity: 0; cursor: pointer; outline: none; }
+.people-photo .hit:focus-visible { stroke: #fff; stroke-width: 3; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; }
+.people-photo .who { border-radius: .3em; padding: 0 .15em; margin: 0 -.15em; cursor: pointer; transition: background .15s; }
+.people-photo .who:focus { outline: none; }
+.people-photo .who:focus-visible { outline: 2px dotted currentColor; }
+.people-photo .enlarge {
+  position: absolute; right: .4em; top: .4em;
+  line-height: 1; font-size: 1.2em; padding: .15em .35em;
+  color: #fff; background: rgb(0 0 0 / .45); border-radius: .3em;
+  text-decoration: none; opacity: .7;
+}
+.people-photo .enlarge:hover, .people-photo .enlarge:focus-visible { opacity: 1; }
+
 /* ---- medium screens ----------------------------------------------- */
 
 @media (max-width: 1100px) {
