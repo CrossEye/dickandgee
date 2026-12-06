@@ -229,7 +229,9 @@ for (const file of walk(path.join(SRC, 'pages')).filter((f) => f.endsWith('.html
   const depth = rel.split(path.sep).length - 1;
   const { meta, body } = parse(file);
   const content = body.replace(/\{\{(\w+)\}\}/g, (_, k) => pageVars[k] ?? '');
-  write(rel, relativize(page({ title: meta.title, css: siteCss, bodyClass: meta.class, content }), depth));
+  const html = page({ title: meta.title, css: siteCss, bodyClass: meta.class, content });
+  // absoluteLinks: for 404.html, which is served at whatever address was missing
+  write(rel, meta.absoluteLinks === 'true' ? html : relativize(html, depth));
 }
 
 // ---------------------------------------------------------------- static files
@@ -270,7 +272,7 @@ for (const file of walk(DIST)) {
 
 const exact = new Set(walk(DIST).map((f) => path.relative(DIST, f).split(path.sep).join('/')));
 for (const rel of exact) {
-  if (!rel.endsWith('.html') || rel.startsWith('trips/') || rel.startsWith('stories/')) continue;
+  if (!rel.endsWith('.html') || rel === '404.html' || rel.startsWith('trips/') || rel.startsWith('stories/')) continue;
   const html = fs.readFileSync(path.join(DIST, rel), 'utf8');
   const dir = path.posix.dirname(rel);
   for (const [, url] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {

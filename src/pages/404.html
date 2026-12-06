@@ -1,0 +1,24 @@
+---
+title: Page not found
+class: christmas
+absoluteLinks: true
+---
+<script>
+// Old addresses, now redirected here because GitHub Pages ignores .htaccess.
+// The prefix before the match is kept, so this also works under /dickandgee/.
+(function () {
+  var p = location.pathname, m;
+  if ((m = p.match(/^(.*?\/)[Cc]hristmas\/(\d{4})(?:\/(.*))?$/))) {
+    location.replace(m[1] + m[2] + '/Christmas/' + (m[3] || ''));
+  } else if ((m = p.match(/^(.*?\/)Christmas(\/.*)?$/))) {
+    location.replace(m[1] + 'christmas' + (m[2] || '/'));
+  } else if ((m = p.match(/^(.*?\/)trips\/2022\/Holland(\/.*)?$/))) {
+    location.replace(m[1] + 'trips/holland' + (m[2] || '/'));
+  }
+})();
+</script>
+<header>
+  <h1>Page not found</h1>
+  <p>Sorry, there's nothing at this address.</p>
+  <p><a href="/" style="color: #fff">Dick &amp; Gee's home page</a> &middot; <a href="/christmas/" style="color: #fff">Christmas letters</a></p>
+</header>
