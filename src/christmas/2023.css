@@ -1,0 +1,16 @@
+.aside.image {
+  background-color: #fff;
+  border: none;
+}
+.aside.image .clip {
+  margin: .5em auto;
+  transform: rotate(7.5deg);
+}
+.aside.image img {
+  width: 175px;
+}
+/* the two tilted photos after the signature */
+#letter > .clip {
+  width: min(285px, 70%);
+  vertical-align: top;
+}

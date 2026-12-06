@@ -1,0 +1,14 @@
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# BASE is the URL path of this folder: "/" on dickandgee.com,
+# "/DickAndGee2/" when previewing on sauyet.com.
+RewriteCond %{REQUEST_URI}::$1 ^(.*?/)(.*)::\2$
+RewriteRule ^(.*)$ - [E=BASE:%1]
+
+# Old short links: /christmas/2019 -> /2019/Christmas/
+RewriteRule ^christmas/([0-9]{4})/?(.*)$ %{ENV:BASE}$1/Christmas/$2 [R=301,L]
+
+# The Holland trip used to live in two places.
+RewriteRule ^trips/2022/Holland/?(.*)$ %{ENV:BASE}trips/holland/$1 [R=301,L]
+</IfModule>

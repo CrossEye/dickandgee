@@ -1,0 +1,97 @@
+/* Shared by the portal, the Christmas index, and the trips index. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  --red: #900;
+  --green: #060;
+  margin: 0;
+  min-height: 100vh;
+  padding: 1.5em;
+  border: 1em solid var(--red);
+  background-color: var(--green);
+  color: #fff;
+  font-family: sans-serif;
+  line-height: 1.4;
+}
+img { max-width: 100%; height: auto; display: block; }
+
+header, .crumbs, .cards, .intro { max-width: 1200px; margin-left: auto; margin-right: auto; }
+header { text-align: center; margin-bottom: 2em; }
+h1 {
+  font-family: "Monotype Corsiva", "Apple Chancery", "URW Chancery L", cursive;
+  font-weight: normal;
+  font-size: clamp(2.2em, 7vw, 3.5em);
+  margin: 0;
+}
+header p { margin: .25em 0 0; font-size: 1.1em; }
+
+.crumbs { font-weight: bold; margin-bottom: 1em; }
+.crumbs a { color: #fff; }
+.crumbs a::before { content: "\2190\00a0"; }
+
+/* ---- cards -------------------------------------------------------- */
+
+.cards {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1.25em;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+}
+.cards a {
+  display: block;
+  height: 100%;
+  background-color: #fff;
+  color: #000;
+  border: .25em solid var(--red);
+  text-decoration: none;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.cards a:hover, .cards a:focus-visible {
+  transform: translateY(-3px) rotate(-.5deg);
+  box-shadow: 0 .5em 1em rgb(0 0 0 / .4);
+}
+.cards img, .cards .no-photo {
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  object-fit: cover;
+}
+.cards .no-photo { display: block; background-color: #ddd; }
+.cards .label {
+  display: block;
+  padding: .4em .5em .5em;
+  text-align: center;
+  font-weight: bold;
+  font-size: 1.3em;
+  color: var(--red);
+}
+.cards .note { display: block; padding: 0 .75em .75em; text-align: center; color: #333; }
+
+/* the portal's three big cards */
+.portal .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); max-width: 1000px; }
+.portal .label { font-size: 1.6em; }
+
+/* a book-cover stand-in where there's no photo */
+.cover {
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: linear-gradient(135deg, #1b3a5c, #0d2238);
+  color: #f3e7c4;
+  font-family: Georgia, "Times New Roman", serif;
+  border: .5em double #f3e7c4;
+  outline: .5em solid #1b3a5c;
+  outline-offset: -1em;
+}
+.cover span { display: block; }
+.cover .t1 { font-size: 1.1em; }
+.cover .t2 { font-size: 2.2em; font-style: italic; }
+
+/* trips index: one row per trip */
+.trips .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); max-width: 1000px; }
+
+@media (max-width: 700px) {
+  body { border-width: .5em; padding: 1em .75em; }
+}

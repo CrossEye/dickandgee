@@ -1,0 +1,5 @@
+@import url('https://fonts.googleapis.com/css?family=Kaushan+Script&display=swap');
+.signature {
+  font: bold 1.3em 'Kaushan Script', cursive;
+  color: red;
+}

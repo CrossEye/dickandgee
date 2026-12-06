@@ -1,0 +1,257 @@
+// Builds dist/ from src/ and static/.
+//
+//   src/christmas/YYYY.html   one letter: front matter + the body content
+//   src/christmas/YYYY.css    optional extra styles for that letter
+//   src/christmas/YYYY.js     optional script for that letter
+//   src/pages/**.html         other pages (portal, trips index): front matter + content
+//   src/css/*.css             shared stylesheets, inlined into every page
+//   static/                   copied as-is (images, trips, stories, .htaccess)
+//
+// Every root-relative link ("/images/x.jpg") is rewritten relative to the page,
+// so the site works at the root of dickandgee.com or in a sub-folder such as
+// sauyet.com/DickAndGee2/.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const SRC = path.join(ROOT, 'src');
+const STATIC = path.join(ROOT, 'static');
+const DIST = path.join(ROOT, 'dist');
+
+const produced = new Set(); // every file this build writes or keeps in dist/
+const warnings = [];
+let written = 0;
+
+// ---------------------------------------------------------------- helpers
+
+function parse(file) {
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const m = text.match(/^---\n([\s\S]*?)\n---\n/);
+  const meta = {};
+  if (m) {
+    for (const line of m[1].split('\n')) {
+      const kv = line.match(/^(\w+):\s*(.*)$/);
+      if (kv) meta[kv[1]] = kv[2].trim();
+    }
+  }
+  return { meta, body: m ? text.slice(m[0].length) : text };
+}
+
+const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
+const readIfExists = (...p) => (fs.existsSync(path.join(...p)) ? read(...p) : '');
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+function write(rel, content) {
+  const file = path.join(DIST, rel);
+  produced.add(path.normalize(file));
+  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === content) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+  written++;
+}
+
+// "/images/a.jpg" -> "../../images/a.jpg" for a page two folders down
+function relativize(html, depth) {
+  const prefix = depth ? '../'.repeat(depth) : './';
+  return html.replace(/(\s(?:src|href)=["'])\/(?!\/)/g, `$1${prefix}`);
+}
+
+function page({ title, bodyClass = '', bodyStyle = '', css, extraCss = '', head = '', content, script = '' }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+${css.trim()}
+</style>${extraCss ? `\n<style>\n${extraCss.trim()}\n</style>` : ''}${head}
+</head>
+<body${bodyClass ? ` class="${bodyClass}"` : ''}${bodyStyle ? ` style="${bodyStyle}"` : ''}>
+${content.trim()}
+${script ? `<script>\n${script.trim()}\n</script>\n` : ''}</body>
+</html>
+`;
+}
+
+// ---------------------------------------------------------------- letters
+
+const letterCss = read(SRC, 'css', 'letter.css');
+const siteCss = read(SRC, 'css', 'site.css');
+
+const letters = fs
+  .readdirSync(path.join(SRC, 'christmas'))
+  .filter((f) => /^\d{4}\.html$/.test(f))
+  .sort()
+  .map((f) => {
+    const { meta, body } = parse(path.join(SRC, 'christmas', f));
+    const year = f.slice(0, 4);
+    return { year, meta, body, thumbSource: meta.thumb ?? firstImage(body) };
+  });
+
+function firstImage(html) {
+  // the first photo, preferring the full-size image it links to
+  const m = html.match(/<a\s[^>]*href="(\/images\/[^"]+\.(?:jpe?g|png))"[^>]*>\s*<img|<img\s[^>]*src="(\/images\/[^"]+)"/i);
+  return m && (m[1] ?? m[2]);
+}
+
+letters.forEach((letter, i) => {
+  const { year, meta, body } = letter;
+  const prev = letters[i - 1];
+  const next = letters[i + 1];
+  const nav = `<nav class="years" aria-label="Letters">
+  ${prev ? `<a class="prev" rel="prev" href="/${prev.year}/Christmas/">&larr; ${prev.year}</a>` : '<span></span>'}
+  <a class="all" href="/christmas/">&uarr; All letters</a>
+  ${next ? `<a class="next" rel="next" href="/${next.year}/Christmas/">${next.year} &rarr;</a>` : '<span></span>'}
+</nav>`;
+
+  const classes = [`layout-${meta.layout ?? 'column'}`];
+  if (meta.asideColor === 'green') classes.push('aside-green');
+  if (meta.indent === 'none') classes.push('indent-none');
+  if (meta.class) classes.push(meta.class);
+
+  const html = page({
+    title: meta.title ?? `Dick and Gee Sauvageau's ${year} Holiday Greeting`,
+    css: letterCss,
+    extraCss: readIfExists(SRC, 'christmas', `${year}.css`),
+    bodyClass: classes.join(' '),
+    bodyStyle: meta.photoWidth ? `--photo-width: ${meta.photoWidth}px` : '',
+    content: `${nav}\n<main class="sheet">\n${body.trim()}\n</main>\n${nav}`,
+    script: readIfExists(SRC, 'christmas', `${year}.js`),
+  });
+  write(`${year}/Christmas/index.html`, relativize(html, 2));
+});
+
+// ---------------------------------------------------------------- thumbnails
+
+const THUMB_W = 480;
+const THUMB_H = 360;
+
+async function thumbnail(source, rel) {
+  if (!source) return null;
+  const from = path.join(STATIC, decodeURIComponent(source));
+  const to = path.join(DIST, rel);
+  produced.add(path.normalize(to));
+  if (!fs.existsSync(from)) {
+    warnings.push(`thumbnail source missing: ${source}`);
+    return null;
+  }
+  if (!fs.existsSync(to) || fs.statSync(to).mtimeMs < fs.statSync(from).mtimeMs) {
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    // Portraits: keep the top, where the faces usually are. Landscapes: the middle.
+    const { width, height } = await sharp(from).rotate().metadata();
+    const portrait = height > width * 1.1;
+    await sharp(from)
+      .rotate()
+      .resize(THUMB_W, THUMB_H, { fit: 'cover', position: portrait ? 'north' : 'centre' })
+      .jpeg({ quality: 78, mozjpeg: true })
+      .toFile(to);
+    written++;
+  }
+  return '/' + rel.split(path.sep).join('/');
+}
+
+for (const letter of letters) {
+  letter.thumb = await thumbnail(letter.thumbSource, path.join('images', 'thumbs', `christmas-${letter.year}.jpg`));
+}
+
+// ---------------------------------------------------------------- christmas index
+
+const cards = [...letters]
+  .reverse()
+  .map(
+    ({ year, thumb }) => `  <li><a href="/${year}/Christmas/">
+    ${thumb ? `<img src="${thumb}" alt="" width="${THUMB_W}" height="${THUMB_H}" loading="lazy">` : '<span class="no-photo"></span>'}
+    <span class="label">${year}</span>
+  </a></li>`
+  )
+  .join('\n');
+
+write(
+  'christmas/index.html',
+  relativize(
+    page({
+      title: "Dick and Gee's Christmas Letters",
+      css: siteCss,
+      bodyClass: 'christmas',
+      content: `<nav class="crumbs"><a href="/">Dick &amp; Gee</a></nav>
+<header>
+  <h1>Christmas Letters</h1>
+  <p>From Dick &amp; Gee Sauvageau, ${letters[0].year}&ndash;${letters.at(-1).year}</p>
+</header>
+<ul class="cards">
+${cards}
+</ul>`,
+    }),
+    1
+  )
+);
+
+// ---------------------------------------------------------------- other pages
+
+const tripsThumb = await thumbnail('/trips/ireland/images/Beautiful%2520view.jpg', path.join('images', 'thumbs', 'trips.jpg'));
+const pageVars = {
+  latestYear: letters.at(-1).year,
+  christmasThumb: letters.at(-1).thumb ?? '',
+  tripsThumb: tripsThumb ?? '',
+};
+
+function walk(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+}
+
+for (const file of walk(path.join(SRC, 'pages')).filter((f) => f.endsWith('.html'))) {
+  const rel = path.relative(path.join(SRC, 'pages'), file);
+  const depth = rel.split(path.sep).length - 1;
+  const { meta, body } = parse(file);
+  const content = body.replace(/\{\{(\w+)\}\}/g, (_, k) => pageVars[k] ?? '');
+  write(rel, relativize(page({ title: meta.title, css: siteCss, bodyClass: meta.class, content }), depth));
+}
+
+// ---------------------------------------------------------------- static files
+
+let copied = 0;
+for (const from of walk(STATIC)) {
+  const to = path.join(DIST, path.relative(STATIC, from));
+  produced.add(path.normalize(to));
+  const s = fs.statSync(from);
+  if (fs.existsSync(to)) {
+    const d = fs.statSync(to);
+    if (d.size === s.size && Math.abs(d.mtimeMs - s.mtimeMs) < 2000) continue;
+  }
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(from, to);
+  fs.utimesSync(to, s.atime, s.mtime);
+  copied++;
+}
+
+// ---------------------------------------------------------------- prune stale files
+
+let removed = 0;
+for (const file of walk(DIST)) {
+  if (!produced.has(path.normalize(file))) {
+    fs.rmSync(file);
+    removed++;
+  }
+}
+
+// ---------------------------------------------------------------- link check
+// Windows (and so local Apache) ignores case; the server does not.
+
+const exact = new Set(walk(DIST).map((f) => path.relative(DIST, f).split(path.sep).join('/')));
+for (const rel of exact) {
+  if (!rel.endsWith('.html') || rel.startsWith('trips/') || rel.startsWith('stories/')) continue;
+  const html = fs.readFileSync(path.join(DIST, rel), 'utf8');
+  const dir = path.posix.dirname(rel);
+  for (const [, url] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {
+    if (/^(?:[a-z]+:|#|\/\/)/i.test(url)) continue;
+    let target = path.posix.normalize(path.posix.join(dir, decodeURIComponent(url.split(/[?#]/)[0])));
+    if (url.endsWith('/') || target === '.') target = path.posix.join(target, 'index.html');
+    if (!exact.has(target)) warnings.push(`${rel}: broken link ${url}`);
+  }
+}
+
+console.log(`built ${letters.length} letters; ${written} files written, ${copied} copied, ${removed} removed`);
+for (const w of warnings) console.warn('  warning:', w);
