@@ -177,7 +177,8 @@ const THUMB_H = 360;
 // Crops a 4:3 thumbnail.
 //   focus: [x, y], the centre of the crop as fractions of the photo
 //          (default: the middle, or a little above it for portraits, where faces usually are)
-//   zoom:  1 = the largest 4:3 box that fits; 2 = half as wide, and so on
+//   zoom:  1 = the largest 4:3 box that fits; 2 = half as wide; below 1 zooms out,
+//          filling the edges with a blurred copy of the photo (0.75 shows a whole 3:4 portrait)
 // Thumbnails are regenerated every build (they're quick) but only written when
 // they change, so a deploy doesn't re-upload them.
 async function thumbnail(source, rel, { focus, zoom = 1 } = {}) {
@@ -195,19 +196,36 @@ async function thumbnail(source, rel, { focus, zoom = 1 } = {}) {
   const { width: w, height: h } = info;
   const [fx, fy] = focus ?? [0.5, h > w * 1.1 ? 0.4 : 0.5];
 
-  let cw = Math.min(w, (h * THUMB_W) / THUMB_H) / Math.max(zoom, 1);
-  let ch = (cw * THUMB_H) / THUMB_W;
-  const clamp = (v, max) => Math.round(Math.min(Math.max(v, 0), max));
-  const left = clamp(fx * w - cw / 2, w - cw);
-  const top = clamp(fy * h - ch / 2, h - ch);
-  cw = Math.min(Math.round(cw), w - left);
-  ch = Math.min(Math.round(ch), h - top);
+  // The crop box, in photo pixels. Below zoom 1 it can be bigger than the photo;
+  // the part outside is filled with a blurred, darkened copy of the photo.
+  const cw = Math.min(w, (h * THUMB_W) / THUMB_H) / zoom;
+  const ch = (cw * THUMB_H) / THUMB_W;
+  // keep the box over the photo where it fits; centre it where it doesn't
+  const place = (f, size, box) => (box >= size ? (size - box) / 2 : Math.min(Math.max(f * size - box / 2, 0), size - box));
+  const left = place(fx, w, cw);
+  const top = place(fy, h, ch);
 
-  const out = await sharp(trimmed)
-    .extract({ left, top, width: cw, height: ch })
-    .resize(THUMB_W, THUMB_H, { fit: 'fill', kernel: 'lanczos3' })
-    .jpeg({ quality: 80, mozjpeg: true })
-    .toBuffer();
+  let out;
+  if (cw <= w && ch <= h) {
+    out = await sharp(trimmed)
+      .extract({ left: Math.round(left), top: Math.round(top), width: Math.min(Math.round(cw), w - Math.round(left)), height: Math.min(Math.round(ch), h - Math.round(top)) })
+      .resize(THUMB_W, THUMB_H, { fit: 'fill', kernel: 'lanczos3' })
+      .jpeg({ quality: 80, mozjpeg: true })
+      .toBuffer();
+  } else {
+    const scale = THUMB_W / cw;
+    const ix = Math.max(0, left), iy = Math.max(0, top);
+    const iw = Math.min(w, left + cw) - ix, ih = Math.min(h, top + ch) - iy;
+    const fg = await sharp(trimmed)
+      .extract({ left: Math.round(ix), top: Math.round(iy), width: Math.round(iw), height: Math.round(ih) })
+      .resize(Math.round(iw * scale), Math.round(ih * scale), { kernel: 'lanczos3' })
+      .toBuffer();
+    const bg = await sharp(trimmed).resize(THUMB_W, THUMB_H, { fit: 'cover' }).blur(18).modulate({ brightness: 0.6 }).toBuffer();
+    out = await sharp(bg)
+      .composite([{ input: fg, left: Math.round((ix - left) * scale), top: Math.round((iy - top) * scale) }])
+      .jpeg({ quality: 80, mozjpeg: true })
+      .toBuffer();
+  }
   if (!fs.existsSync(to) || !fs.readFileSync(to).equals(out)) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, out);

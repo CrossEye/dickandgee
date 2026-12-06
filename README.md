@@ -77,7 +77,8 @@ asideColor: green          # address-box border (default red)
 indent: none               # no first-line paragraph indent
 thumb: /images/x.jpg       # picture for the index (default: the first photo)
 thumbFocus: 0.5 0.4        # centre of the index crop, as fractions of width and height
-thumbZoom: 1.5             # zoom the index crop in (1 = as wide as possible)
+thumbZoom: 1.5             # zoom the index crop: 1 = as wide as fits; above 1 in; below 1 out,
+                           # with a blurred copy of the photo filling the edges
 class: something           # extra class(es) on <body>
 pictures:                  # the photo column
   - src: /images/2026/Photo.jpg
