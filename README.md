@@ -42,6 +42,8 @@ photoWidth: 240         width of the photo column(s), in px
 asideColor: green       address-box border (default red)
 indent: none            no first-line paragraph indent
 thumb: /images/x.jpg    picture for the index (default: the first photo)
+thumbFocus: 0.5 0.4     centre of the index crop, as fractions of width and height
+thumbZoom: 1.5          zoom the index crop in (1 = as wide as possible)
 class: something        extra class(es) on <body>
 ---
 ```

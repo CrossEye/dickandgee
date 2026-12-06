@@ -129,7 +129,13 @@ letters.forEach((letter, i) => {
 const THUMB_W = 480;
 const THUMB_H = 360;
 
-async function thumbnail(source, rel) {
+// Crops a 4:3 thumbnail.
+//   focus: [x, y], the centre of the crop as fractions of the photo
+//          (default: the middle, or a little above it for portraits, where faces usually are)
+//   zoom:  1 = the largest 4:3 box that fits; 2 = half as wide, and so on
+// Thumbnails are regenerated every build (they're quick) but only written when
+// they change, so a deploy doesn't re-upload them.
+async function thumbnail(source, rel, { focus, zoom = 1 } = {}) {
   if (!source) return null;
   const from = path.join(STATIC, decodeURIComponent(source));
   const to = path.join(DIST, rel);
@@ -138,23 +144,39 @@ async function thumbnail(source, rel) {
     warnings.push(`thumbnail source missing: ${source}`);
     return null;
   }
-  if (!fs.existsSync(to) || fs.statSync(to).mtimeMs < fs.statSync(from).mtimeMs) {
+
+  // drop plain white or black margins some of the old scans have
+  const { data: trimmed, info } = await sharp(from).rotate().trim({ threshold: 20 }).toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  const [fx, fy] = focus ?? [0.5, h > w * 1.1 ? 0.4 : 0.5];
+
+  let cw = Math.min(w, (h * THUMB_W) / THUMB_H) / Math.max(zoom, 1);
+  let ch = (cw * THUMB_H) / THUMB_W;
+  const clamp = (v, max) => Math.round(Math.min(Math.max(v, 0), max));
+  const left = clamp(fx * w - cw / 2, w - cw);
+  const top = clamp(fy * h - ch / 2, h - ch);
+  cw = Math.min(Math.round(cw), w - left);
+  ch = Math.min(Math.round(ch), h - top);
+
+  const out = await sharp(trimmed)
+    .extract({ left, top, width: cw, height: ch })
+    .resize(THUMB_W, THUMB_H, { fit: 'fill', kernel: 'lanczos3' })
+    .jpeg({ quality: 80, mozjpeg: true })
+    .toBuffer();
+  if (!fs.existsSync(to) || !fs.readFileSync(to).equals(out)) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    // Portraits: keep the top, where the faces usually are. Landscapes: the middle.
-    const { width, height } = await sharp(from).rotate().metadata();
-    const portrait = height > width * 1.1;
-    await sharp(from)
-      .rotate()
-      .resize(THUMB_W, THUMB_H, { fit: 'cover', position: portrait ? 'north' : 'centre' })
-      .jpeg({ quality: 78, mozjpeg: true })
-      .toFile(to);
+    fs.writeFileSync(to, out);
     written++;
   }
   return '/' + rel.split(path.sep).join('/');
 }
 
 for (const letter of letters) {
-  letter.thumb = await thumbnail(letter.thumbSource, path.join('images', 'thumbs', `christmas-${letter.year}.jpg`));
+  const { thumbFocus, thumbZoom } = letter.meta;
+  letter.thumb = await thumbnail(letter.thumbSource, path.join('images', 'thumbs', `christmas-${letter.year}.jpg`), {
+    focus: thumbFocus?.split(/[\s,]+/).map(Number),
+    zoom: thumbZoom ? Number(thumbZoom) : 1,
+  });
 }
 
 // ---------------------------------------------------------------- christmas index
