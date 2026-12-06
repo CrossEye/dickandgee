@@ -57,11 +57,11 @@ on their own.
 
 ## The server
 
- uploads to , the web root of dickandgee.com
-(/home/sauyet/www/DickAndGee). The old hand-built site is kept locally in
-.
+`deploy` uploads to `/www/DickAndGee`, the web root of dickandgee.com
+(`/home/sauyet/www/DickAndGee`). The old hand-built site is kept locally in
+`../DickAndGee_1`.
 
-The old server folder's  was a symlink to sauyet.com's shared
-. This site has its own real  folder, so it must not deploy
-through that symlink.  refuses to run until the server folder has
-this site's .
+The old server folder's `images/` was a symlink to sauyet.com's shared
+`/www/images`. This site has its own real `images/` folder, so it must not deploy
+through that symlink. `--delete` refuses to run until the server folder has
+this site's `.htaccess`.
