@@ -4,6 +4,7 @@ Dick and Gee Sauvageau's Christmas letters (2002 on), trips, and stories.
 
 ```
 npm run build             src/ + static/  ->  dist/
+npm run wrap              hard-wrap letter paragraphs at 80 columns (npm run wrap -- 2027)
 git push                  GitHub Actions builds and publishes to GitHub Pages
 ```
 
