@@ -52,11 +52,17 @@ if (remove) {
   }
 }
 
-const flags = ['-mirror', '-criteria=time,size', remove && '-delete', preview && '-preview'].filter(Boolean).join(' ');
+// Images are compared by size only. The server lists files older than about six
+// months by date alone, in UTC, so a photo saved on a local evening always looks
+// changed by time. An edited or re-cropped image practically always changes size.
+// Everything else (mostly generated HTML) is compared by time and size.
+const IMAGES = '*.jpg; *.jpeg; *.png; *.gif';
+const common = ['-mirror', remove && '-delete', preview && '-preview'].filter(Boolean).join(' ');
 console.log(`${preview ? 'Previewing' : 'Deploying'} dist/ -> ${SESSION}:${REMOTE_DIR}${remove ? ' (with --delete)' : ''}`);
 const result = winscp([
   // create the target folder if needed (an error just means it's already there)
   ...(preview ? [] : ['option batch continue', `mkdir "${REMOTE_DIR}"`, 'option batch abort']),
-  `synchronize remote ${flags} "${local}" "${REMOTE_DIR}"`,
+  `synchronize remote ${common} -criteria=size -filemask="${IMAGES}" "${local}" "${REMOTE_DIR}"`,
+  `synchronize remote ${common} -criteria=time,size -filemask="|${IMAGES}" "${local}" "${REMOTE_DIR}"`,
 ]);
 process.exit(result.status ?? 1);

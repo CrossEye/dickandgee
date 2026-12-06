@@ -234,18 +234,24 @@ for (const file of walk(path.join(SRC, 'pages')).filter((f) => f.endsWith('.html
 
 // ---------------------------------------------------------------- static files
 
+// Timestamps are rounded down to whole seconds: FTP keeps only seconds, and a
+// leftover fraction makes WinSCP think the file changed on every deploy.
 let copied = 0;
 for (const from of walk(STATIC)) {
   const to = path.join(DIST, path.relative(STATIC, from));
   produced.add(path.normalize(to));
   const s = fs.statSync(from);
+  const mtime = Math.floor(s.mtimeMs / 1000); // seconds
   if (fs.existsSync(to)) {
     const d = fs.statSync(to);
-    if (d.size === s.size && Math.abs(d.mtimeMs - s.mtimeMs) < 2000) continue;
+    if (d.size === s.size && Math.abs(d.mtimeMs - s.mtimeMs) < 2000) {
+      if (d.mtimeMs !== mtime * 1000) fs.utimesSync(to, mtime, mtime);
+      continue;
+    }
   }
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.copyFileSync(from, to);
-  fs.utimesSync(to, s.atime, s.mtime);
+  fs.utimesSync(to, mtime, mtime);
   copied++;
 }
 
