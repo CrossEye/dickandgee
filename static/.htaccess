@@ -2,9 +2,14 @@
 RewriteEngine On
 
 # BASE is the URL path of this folder: "/" on dickandgee.com,
-# "/DickAndGee2/" when previewing on sauyet.com.
-RewriteCond %{REQUEST_URI}::$1 ^(.*?/)(.*)::\2$
+# or e.g. "/DickAndGee_new/" on sauyet.com.
+RewriteCond %{REQUEST_URI}::$1 ^(.*?/)(.*)::\2$ [NC]
 RewriteRule ^(.*)$ - [E=BASE:%1]
+RewriteCond %{ENV:BASE} ^$
+RewriteRule ^ - [E=BASE:/]
+
+# The old index also answered at /Christmas/ (capital C).
+RewriteRule ^Christmas(/.*)?$ %{ENV:BASE}christmas$1 [R=301,L]
 
 # Old short links: /christmas/2019 -> /2019/Christmas/
 RewriteRule ^christmas/([0-9]{4})/?(.*)$ %{ENV:BASE}$1/Christmas/$2 [R=301,L]
