@@ -55,9 +55,13 @@ class: something        extra class(es) on <body>
 The index, the portal, and the previous/next links pick up the new year
 on their own.
 
-## Switching dickandgee.com over
+## The server
 
-`deploy` targets `/www/DickAndGee2` until the new site is approved. Then, on the server:
-rename `DickAndGee` to `DickAndGee-old`, rename `DickAndGee2` to `DickAndGee`, and set
-`REMOTE_DIR` in `scripts/deploy.mjs` to `/www/DickAndGee`. The new site has its own
-`images/` folder, so it no longer needs the symlink to sauyet.com's `/images`.
+ uploads to , the web root of dickandgee.com
+(/home/sauyet/www/DickAndGee). The old hand-built site is kept locally in
+.
+
+The old server folder's  was a symlink to sauyet.com's shared
+. This site has its own real  folder, so it must not deploy
+through that symlink.  refuses to run until the server folder has
+this site's .

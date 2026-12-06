@@ -1,12 +1,12 @@
-// One-time import from the old hand-built site (../DickAndGee) into src/ and static/.
+// One-time import from the old hand-built site (../DickAndGee_1) into src/ and static/.
 // Kept for the record; running it again overwrites src/christmas and static/.
 //
-//   node scripts/migrate.mjs [path/to/old/DickAndGee]
+//   node scripts/migrate.mjs [path/to/old/DickAndGee_1]
 
 import fs from 'node:fs';
 import path from 'node:path';
 
-const OLD = path.resolve(process.argv[2] ?? '../DickAndGee');
+const OLD = path.resolve(process.argv[2] ?? '../DickAndGee_1');
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = path.join(ROOT, 'src', 'christmas');
 const STATIC = path.join(ROOT, 'static');
