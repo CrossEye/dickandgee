@@ -8,8 +8,7 @@ git push                  GitHub Actions builds and publishes to GitHub Pages
 ```
 
 The site is published from <https://github.com/CrossEye/dickandgee> by
-`.github/workflows/pages.yml`, at <https://crosseye.github.io/dickandgee/> until
-dickandgee.com points there.
+`.github/workflows/pages.yml`, at <https://dickandgee.com/>.
 
 Locally: <http://dickandgee.local/> or <http://localhost:8280/>, served by
 `~/Dev/servers/Apache24` straight from `dist/`. Configs are in `apache/`.
@@ -26,7 +25,7 @@ after editing and restart Apache.
 | `src/css/site.css` | portal, Christmas index, and trips index |
 | `src/pages/` | the portal (`index.html`), `trips/index.html`, and `404.html` |
 | `static/` | copied as-is: `images/`, `trips/`, `stories/`, `CNAME`, `robots.txt`, `.htaccess` |
-| `scripts/` | `build.mjs`, `markdown.mjs`, `deploy.mjs` (old host), and the one-time `migrate.mjs` and `html2md.mjs` |
+| `scripts/` | `build.mjs`, `markdown.mjs` and the one-time `migrate.mjs` and `html2md.mjs` |
 
 Write links root-relative (`/images/x.jpg`, `/trips/ireland/`). The build
 makes them relative, so the same files work at `dickandgee.com/` and at
@@ -103,10 +102,9 @@ GitHub Pages ignores `.htaccess`, so `404.html` redirects the old short links
 (`/christmas/2019`, `/Christmas/`, `/trips/2022/Holland/`) with a little script.
 `.htaccess` does the same on Apache, locally and on the old host.
 
-## The old host
+## History
 
-Until the DNS moves, dickandgee.com is still served by phpwebhosting from
-`/www/DickAndGee`, uploaded with `npm run deploy` (WinSCP, changed files only;
-`deploy:preview` lists them). Retire `scripts/deploy.mjs` after the switch.
-The old hand-built site is in `../DickAndGee_1`, and on the server in
-`/www/DickAndGee_1`.
+The site was hand-built HTML on phpwebhosting (sauyet.com's account) from 2002 to
+2026. It moved to GitHub Pages in December 2026, with DNS at Cloudflare and the
+registration still at GoDaddy. The old hand-built site is in `../DickAndGee_1`, and
+on the old server in `/www/DickAndGee_1`.

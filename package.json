@@ -4,9 +4,7 @@
   "type": "module",
   "description": "dickandgee.com: Dick and Gee Sauvageau's Christmas letters, trips, and stories",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "deploy": "npm run build && node scripts/deploy.mjs",
-    "deploy:preview": "npm run build && node scripts/deploy.mjs --preview"
+    "build": "node scripts/build.mjs"
   },
   "devDependencies": {
     "node-html-parser": "^9.0.14",
