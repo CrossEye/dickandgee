@@ -111,16 +111,17 @@ span.em { text-decoration: underline; }
   margin-bottom: 1.5em;
   overflow-x: auto;
 }
-#wrapper pre, #wrapper .card {
+#wrapper .verse {
   display: inline-block;
   text-align: left;
+  white-space: pre-wrap;
   font-family: "Monotype Corsiva", "Apple Chancery", "URW Chancery L", "Comic Sans MS", cursive;
   font-size: 2em;
   line-height: 1.2;
   margin: .25em auto;
   padding: 5px;
 }
-#wrapper .card { text-align: center; }
+#wrapper .verse.center { text-align: center; }
 
 /* the address box */
 .aside {
@@ -153,7 +154,9 @@ span.em { text-decoration: underline; }
   margin-bottom: 4ex;
 }
 .clip img { display: block; margin: 0 auto; }
-.clip .caption { margin: .25em 0 0; }
+.clip .caption { margin: .25em 0 0; font-weight: bold; }
+/* a caption with its own bold part is otherwise plain */
+.clip .caption:has(strong) { font-weight: normal; }
 p.caption { text-align: center; margin: 0; }
 p.caption.group { text-align: left; }
 .caption a:link, .caption a:visited {
@@ -219,5 +222,5 @@ p.caption.group { text-align: left; }
   #letter { padding: .75em; }
   p.plain { text-indent: 1.5em; }
   .aside { float: none; width: auto; margin: 1em 0; }
-  #wrapper pre, #wrapper .card { font-size: 1.3em; }
+  #wrapper .verse { font-size: 1.3em; }
 }

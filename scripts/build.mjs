@@ -1,6 +1,7 @@
 // Builds dist/ from src/ and static/.
 //
-//   src/christmas/YYYY.html   one letter: front matter + the body content
+//   src/christmas/YYYY.md     one letter: YAML front matter + the letter in markdown
+//                             (see scripts/markdown.mjs for the extra syntax)
 //   src/christmas/YYYY.css    optional extra styles for that letter
 //   src/christmas/YYYY.js     optional script for that letter
 //   src/pages/**.html         other pages (portal, trips index): front matter + content
@@ -14,6 +15,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import * as yaml from 'js-yaml';
+import { createMarkdown } from './markdown.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = path.join(ROOT, 'src');
@@ -81,24 +84,66 @@ ${script ? `<script>\n${script.trim()}\n</script>\n` : ''}</body>
 const letterCss = read(SRC, 'css', 'letter.css');
 const siteCss = read(SRC, 'css', 'site.css');
 
+// Straight quotes become curly ones; SMART_QUOTES=0 turns that off for comparison.
+const markdown = createMarkdown({ smartQuotes: process.env.SMART_QUOTES !== '0' });
+
+function readLetter(file) {
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const m = text.match(/^---\n([\s\S]*?)\n---\n/);
+  return { meta: m ? (yaml.load(m[1]) ?? {}) : {}, body: m ? text.slice(m[0].length) : text };
+}
+
 const letters = fs
   .readdirSync(path.join(SRC, 'christmas'))
-  .filter((f) => /^\d{4}\.html$/.test(f))
+  .filter((f) => /^\d{4}\.md$/.test(f))
   .sort()
   .map((f) => {
-    const { meta, body } = parse(path.join(SRC, 'christmas', f));
+    const { meta, body } = readLetter(path.join(SRC, 'christmas', f));
     const year = f.slice(0, 4);
-    return { year, meta, body, thumbSource: meta.thumb ?? firstImage(body) };
+    return { year, meta, body, thumbSource: meta.thumb ?? firstImage(meta) };
   });
 
-function firstImage(html) {
+function firstImage(meta) {
   // the first photo, preferring the full-size image it links to
-  const m = html.match(/<a\s[^>]*href="(\/images\/[^"]+\.(?:jpe?g|png))"[^>]*>\s*<img|<img\s[^>]*src="(\/images\/[^"]+)"/i);
+  const pic = meta.pictures?.[0];
+  if (pic) return pic.full ?? pic.src;
+  const m = (meta.picturesHtml ?? '').match(/<a\s[^>]*href="(\/images\/[^"]+\.(?:jpe?g|png))"[^>]*>\s*<img|<img\s[^>]*src="(\/images\/[^"]+)"/i);
   return m && (m[1] ?? m[2]);
 }
 
+const stripTags = (html) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+
+// a photo column: one framed photo per entry, linked to its full-size version
+function pictureColumn(id, pictures) {
+  const clips = pictures.map((p) => {
+    const caption = p.caption ? markdown.inline(p.caption) : '';
+    const img = `<img src="${esc(p.src)}" alt="${esc(p.alt ?? stripTags(caption))}">`;
+    return `  <div class="clip">
+    <a href="${esc(p.full ?? p.src)}">${img}</a>${caption ? `\n    <p class="caption">${caption}</p>` : ''}
+  </div>`;
+  });
+  return `<div id="${id}">\n${clips.join('\n')}\n</div>`;
+}
+
+function letterBody(meta, body) {
+  const { verse, html } = markdown.letter(body);
+  const pictures = meta.picturesHtml ?? (meta.pictures ? pictureColumn('pictures', meta.pictures) : '');
+  const extra = meta.extraPictures ? pictureColumn('extra-pictures', meta.extraPictures) : '';
+  return [
+    pictures.trim(),
+    extra,
+    '<div id="text">',
+    verse && `<div id="wrapper">${verse}</div>`,
+    `<div id="letter">\n${html.trim()}\n</div>`,
+    '</div>',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 letters.forEach((letter, i) => {
-  const { year, meta, body } = letter;
+  const { year, meta } = letter;
+  const body = letterBody(meta, letter.body);
   const prev = letters[i - 1];
   const next = letters[i + 1];
   const nav = `<nav class="years" aria-label="Letters">

@@ -20,40 +20,78 @@ after editing and restart Apache.
 
 | Path | What |
 |---|---|
-| `src/christmas/YYYY.html` | one letter: front matter, then the page content |
+| `src/christmas/YYYY.md` | one letter: YAML front matter, then the letter in markdown |
 | `src/christmas/YYYY.css` / `.js` | optional extras for that letter only |
 | `src/css/letter.css` | the shared letter stylesheet, inlined into every letter |
 | `src/css/site.css` | portal, Christmas index, and trips index |
 | `src/pages/` | the portal (`index.html`), `trips/index.html`, and `404.html` |
-| `static/` | copied as-is: `images/`, `trips/`, `stories/`, `CNAME`, `.htaccess` |
-| `scripts/` | `build.mjs`, `deploy.mjs`, and the one-time `migrate.mjs` |
+| `static/` | copied as-is: `images/`, `trips/`, `stories/`, `CNAME`, `robots.txt`, `.htaccess` |
+| `scripts/` | `build.mjs`, `markdown.mjs`, `deploy.mjs` (old host), and the one-time `migrate.mjs` and `html2md.mjs` |
 
 Write links root-relative (`/images/x.jpg`, `/trips/ireland/`). The build
 makes them relative, so the same files work at `dickandgee.com/` and at
 `crosseye.github.io/dickandgee/`. The build also flags any broken link, including
 case mismatches. Windows and local Apache ignore case, but the server doesn't.
 
-## Front matter
+## Writing a letter
+
+The body is the letter as it reads. The build recognises the set pieces by position:
 
 ```
+Christmas, 2026                 short first line with a year -> date (right-aligned)
+
+Dear Friends and Family,        the next short paragraph -> salutation
+
+...paragraphs...
+
+Love,                           ends in "," just before the signature -> closing
+
+Dick & Gee                      short last line(s) -> signature
+
+P.S. ...                        postscript
+```
+
+Keep the source plain ASCII: straight quotes, `--` and `---` for en and em
+dashes, `...` for an ellipsis. The build turns them into the real characters
+(straight quotes into curly ones too; `SMART_QUOTES=0 npm run build` to compare).
+
+Extra syntax:
+
+| Write | For |
+|---|---|
+| `:::contacts` ... `:::` | the address box; line breaks are kept, `## Heading` for its headings |
+| `@@@.verse` ... `@@@` | a greeting-card verse above the letter, kept exactly (`@@@.verse.center` centres it) |
+| `@@@.class` ... `@@@` | a `<div class="class">` around ordinary markdown; also overrides the automatic set pieces, e.g. `@@@.signature` |
+| `@@.class some text@@` | an inline `<span class="class">` |
+| raw HTML | anything else one-off |
+
+## Front matter
+
+```yaml
 ---
 year: 2026
-title: Dick and Gee Sauvageau's 2026 Holiday Greeting
-layout: column          column | feature | two-column
-photoWidth: 240         width of the photo column(s), in px
-asideColor: green       address-box border (default red)
-indent: none            no first-line paragraph indent
-thumb: /images/x.jpg    picture for the index (default: the first photo)
-thumbFocus: 0.5 0.4     centre of the index crop, as fractions of width and height
-thumbZoom: 1.5          zoom the index crop in (1 = as wide as possible)
-class: something        extra class(es) on <body>
+title: ...                 # default: Dick and Gee Sauvageau's 2026 Holiday Greeting
+layout: column             # column | feature | two-column
+photoWidth: 240            # width of the photo column(s), in px
+asideColor: green          # address-box border (default red)
+indent: none               # no first-line paragraph indent
+thumb: /images/x.jpg       # picture for the index (default: the first photo)
+thumbFocus: 0.5 0.4        # centre of the index crop, as fractions of width and height
+thumbZoom: 1.5             # zoom the index crop in (1 = as wide as possible)
+class: something           # extra class(es) on <body>
+pictures:                  # the photo column
+  - src: /images/2026/Photo.jpg
+    full: /images/2026/Photo_large.jpg   # optional: what clicking opens (default: src)
+    caption: Sarah, Benji, Teddy & Shiloh   # markdown; bold unless it has its own **bold**
+extraPictures: [...]       # the right-hand column, for two-column
+picturesHtml: |            # instead of pictures: raw HTML (the older feature photos)
 ---
 ```
 
 ## Adding a year
 
 1. Put the photos in `static/images/YYYY/`.
-2. Copy last year's `src/christmas/YYYY.html`, then edit the front matter and content.
+2. Copy last year's `src/christmas/YYYY.md`, then edit the front matter and letter.
 3. `npm run build`, check it at dickandgee.local, then commit and `git push`.
 
 The index, the portal, and the previous/next links pick up the new year
