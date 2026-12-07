@@ -18,6 +18,7 @@ import sharp from 'sharp';
 import * as yaml from 'js-yaml';
 import { createMarkdown } from './markdown.mjs';
 import { peoplePhoto } from './people.mjs';
+import { svg as faviconSvg, VARIANTS as ICON_VARIANTS } from './favicon.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = path.join(ROOT, 'src');
@@ -62,13 +63,16 @@ function relativize(html, depth) {
   return html.replace(/(\s(?:src|href)=["'])\/(?!\/)/g, `$1${prefix}`);
 }
 
-function page({ title, bodyClass = '', bodyStyle = '', css, extraCss = '', head = '', content, script = '' }) {
+// icon: which colouring of the DG icon (scripts/favicon.mjs) the tab shows
+function page({ title, bodyClass = '', bodyStyle = '', css, extraCss = '', head = '', content, script = '', icon = 'portal' }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
+<link rel="icon" href="/icons/${icon}.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/${icon}-180.png">
 <style>
 ${css.trim()}
 </style>${extraCss ? `\n<style>\n${extraCss.trim()}\n</style>` : ''}${head}
@@ -194,6 +198,7 @@ letters.forEach((letter, i) => {
     css: letterCss,
     extraCss: [photoCss, readIfExists(SRC, 'christmas', `${year}.css`)].filter(Boolean).join('\n'),
     bodyClass: classes.join(' '),
+    icon: 'christmas',
     bodyStyle: meta.photoWidth ? `--photo-width: ${meta.photoWidth}px` : '',
     content: `${nav}\n<main class="sheet">\n${body.trim()}\n</main>\n${nav}`,
     script: readIfExists(SRC, 'christmas', `${year}.js`),
@@ -291,6 +296,7 @@ write(
   relativize(
     page({
       title: "Dick and Gee's Christmas Letters",
+      icon: 'christmas',
       css: siteCss,
       bodyClass: 'christmas',
       content: `<nav class="crumbs"><a href="/">Dick &amp; Gee</a></nav>
@@ -324,9 +330,51 @@ for (const file of walk(path.join(SRC, 'pages')).filter((f) => f.endsWith('.html
   const depth = rel.split(path.sep).length - 1;
   const { meta, body } = parse(file);
   const content = body.replace(/\{\{(\w+)\}\}/g, (_, k) => pageVars[k] ?? '');
-  const html = page({ title: meta.title, css: siteCss, bodyClass: meta.class, content });
+  const icon = meta.icon ?? (rel.startsWith('trips') ? 'trips' : 'portal');
+  const html = page({ title: meta.title, css: siteCss, bodyClass: meta.class, content, icon });
   // absoluteLinks: for 404.html, which is served at whatever address was missing
   write(rel, meta.absoluteLinks === 'true' ? html : relativize(html, depth));
+}
+
+// ---------------------------------------------------------------- icons
+// One SVG per colouring for modern browsers, a 180px PNG for phones' home
+// screens, and favicon.ico (portal colours) for pages the build doesn't
+// write (stories, the individual trips), which browsers ask for by default.
+
+function writeBinary(rel, buf) {
+  const file = path.join(DIST, rel);
+  produced.add(path.normalize(file));
+  if (fs.existsSync(file) && fs.readFileSync(file).equals(buf)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, buf);
+  written++;
+}
+
+const iconPng = (name, size) => sharp(Buffer.from(faviconSvg(name)), { density: 400 }).resize(size, size).png().toBuffer();
+for (const name of Object.keys(ICON_VARIANTS)) {
+  write(`icons/${name}.svg`, faviconSvg(name));
+  writeBinary(`icons/${name}-180.png`, await iconPng(name, 180));
+}
+// .ico holding PNGs (every current browser reads these)
+{
+  const sizes = [16, 32, 48];
+  const pngs = await Promise.all(sizes.map((s) => iconPng('portal', s)));
+  const head = Buffer.alloc(6 + 16 * sizes.length);
+  head.writeUInt16LE(0, 0);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(sizes.length, 4);
+  let offset = head.length;
+  sizes.forEach((s, i) => {
+    const e = 6 + 16 * i;
+    head.writeUInt8(s, e);
+    head.writeUInt8(s, e + 1);
+    head.writeUInt16LE(1, e + 4);
+    head.writeUInt16LE(32, e + 6);
+    head.writeUInt32LE(pngs[i].length, e + 8);
+    head.writeUInt32LE(offset, e + 12);
+    offset += pngs[i].length;
+  });
+  writeBinary('favicon.ico', Buffer.concat([head, ...pngs]));
 }
 
 // ---------------------------------------------------------------- static files
