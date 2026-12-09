@@ -315,10 +315,12 @@ ${cards}
 // ---------------------------------------------------------------- other pages
 
 const tripsThumb = await thumbnail('/trips/ireland/images/Beautiful%2520view.jpg', path.join('images', 'thumbs', 'trips.jpg'));
+const storiesThumb = await thumbnail('/images/stories/DickAndGee.jpg', path.join('images', 'thumbs', 'stories.jpg'), { focus: [0.47, 0.36] });
 const pageVars = {
   latestYear: letters.at(-1).year,
   christmasThumb: letters.at(-1).thumb ?? '',
   tripsThumb: tripsThumb ?? '',
+  storiesThumb: storiesThumb ?? '',
 };
 
 function walk(dir) {
